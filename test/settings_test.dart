@@ -52,7 +52,54 @@ void main() {
     });
   });
 
+  group('reminder settings', () {
+    test('are on by default with a one-hour lead time', () {
+      final controller = SettingsController(MemorySettingsRepository());
+      expect(controller.remindersEnabled, isTrue);
+      expect(controller.reminderLeadMinutes, 60);
+    });
+
+    test('switching on asks for the notification permission', () async {
+      final controller = SettingsController(MemorySettingsRepository());
+      var asked = 0;
+      controller.onRemindersEnabled = () async => asked++;
+
+      await controller.setRemindersEnabled(false);
+      expect(controller.remindersEnabled, isFalse);
+      expect(asked, 0);
+
+      await controller.setRemindersEnabled(true);
+      expect(asked, 1);
+    });
+
+    test('only the offered lead times are accepted', () async {
+      final repository = MemorySettingsRepository();
+      final controller = SettingsController(repository);
+      await controller.setReminderLead(1440);
+      expect(controller.reminderLeadMinutes, 1440);
+      await controller.setReminderLead(7);
+      expect(controller.reminderLeadMinutes, 1440);
+      expect((await repository.load()).reminderLeadMinutes, 1440);
+    });
+  });
+
   group('SharedPrefsSettingsRepository', () {
+    test('round trip keeps the reminder settings', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repository = SharedPrefsSettingsRepository();
+      await repository.save(
+        const AppSettings(remindersEnabled: false, reminderLeadMinutes: 15),
+      );
+      final loaded = await repository.load();
+      expect(loaded.remindersEnabled, isFalse);
+      expect(loaded.reminderLeadMinutes, 15);
+    });
+
+    test('an invalid stored lead time falls back to one hour', () async {
+      SharedPreferences.setMockInitialValues({'reminder_lead_minutes': 7});
+      expect((await SharedPrefsSettingsRepository().load()).reminderLeadMinutes, 60);
+    });
+
     test('round trip keeps language and theme', () async {
       SharedPreferences.setMockInitialValues({});
       final repository = SharedPrefsSettingsRepository();

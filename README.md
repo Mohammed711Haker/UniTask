@@ -1,6 +1,18 @@
-# UniTask 2.1 — Step 2: Mint Calm design, SQLite and subjects
+# UniTask 2.2 — Archive and deadline reminders
 
-A calm university task manager. This step adds:
+A calm university task manager. Version 2.2 adds two features that the research
+proposal promises:
+
+- the **archive**: swipe a finished task toward the start of the screen (or tap
+  "Archive all" in the Done section) to move it to the **Archive** filter;
+  swipe it the same way there to bring it back. Archived tasks no longer count
+  in the progress card,
+- **deadline reminders**: a notification before a task is due. Switch it on or
+  off and choose 1 day, 3 hours, 1 hour or 15 minutes before in Settings.
+  Finished, archived, deleted or edited tasks update their reminder by
+  themselves,
+
+and keeps everything from version 2.1:
 
 - the **Mint Calm** look (teal summary card with an animated progress ring,
   floating navigation bar, round add button, pastel subject colors),
@@ -12,7 +24,7 @@ A calm university task manager. This step adds:
 ## Run
 
 ```bash
-flutter pub get      # new packages: sqflite, path
+flutter pub get      # new packages: flutter_local_notifications, timezone, flutter_timezone
 flutter analyze
 flutter test
 flutter run
@@ -32,6 +44,8 @@ lib/
     theme/                       AppPalette (all colors) + AppTheme
     utils/                       bidi helpers
   features/
+    reminders/ domain (when to remind) · data (Android notifications) ·
+               application (keeps reminders in step with the tasks)
     settings/  domain · data · application · presentation
     tasks/     domain · data · application · presentation (+ widgets)
   shell/                         floating navigation bar
@@ -69,7 +83,19 @@ All colors live in `core/theme/app_palette.dart` and are read with
 
 ## Next steps
 
-2. SQLite storage for subjects and tasks (replaces the in-memory repository).
-3. Subjects screen, edit task, notes and attachments.
-4. Reminders (local notifications) and the archive.
-5. Calendar view, polish and release build.
+1. Notes and attachments on a task.
+2. Calendar view, polish and release build.
+
+## How reminders work
+
+1. `ReminderPlanner` (pure Dart, unit tested) decides the time: the chosen lead
+   time, or a shorter one when the deadline is close; nothing when it is past.
+2. `ReminderCoordinator` listens to the tasks and the settings. After any
+   change it works out which reminders should exist and only schedules or
+   cancels the ones that differ. No screen has to remember notifications.
+3. `NotificationService` talks to Android through `flutter_local_notifications`.
+   It uses *inexact* scheduling, which needs no special alarm permission (a
+   reminder can arrive a few minutes late). On Android 13 and later the app
+   asks for the notification permission the first time.
+4. The database is now version 2 (new `archived` column). Existing data is kept
+   by a migration.

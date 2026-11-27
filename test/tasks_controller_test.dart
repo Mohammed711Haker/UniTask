@@ -142,4 +142,76 @@ void main() {
     expect(controller.allTasks.any((t) => t.subjectId == subject.id), isFalse);
     expect(controller.allTasks, hasLength(6));
   });
+
+  group('archive', () {
+    test('only finished tasks can be archived', () async {
+      final controller = make();
+      await controller.load();
+      final open = controller.allTasks.firstWhere((t) => t.id == 't2');
+      await controller.archive(open);
+      expect(controller.allTasks.firstWhere((t) => t.id == 't2').archived, isFalse);
+    });
+
+    test('an archived task leaves the lists and the progress numbers', () async {
+      final controller = make();
+      await controller.load();
+      final finished = controller.allTasks.firstWhere((t) => t.id == 't6');
+      await controller.archive(finished);
+
+      expect(controller.sectionOf(controller.allTasks.firstWhere((t) => t.id == 't6')),
+          TaskSection.archived);
+      expect(controller.sections.containsKey(TaskSection.done), isFalse);
+      expect(controller.totalCount, 5);
+      expect(controller.doneCount, 0);
+      expect(controller.archivedCount, 1);
+
+      controller.setFilter(TaskFilter.archived);
+      expect(controller.sections.keys, [TaskSection.archived]);
+      expect(controller.sections[TaskSection.archived]!.map((t) => t.id), ['t6']);
+    });
+
+    test('unarchive brings the task back to Done', () async {
+      final controller = make();
+      await controller.load();
+      final finished = controller.allTasks.firstWhere((t) => t.id == 't6');
+      await controller.archive(finished);
+      await controller.unarchive(controller.allTasks.firstWhere((t) => t.id == 't6'));
+
+      final back = controller.allTasks.firstWhere((t) => t.id == 't6');
+      expect(back.archived, isFalse);
+      expect(back.done, isTrue);
+      expect(controller.sectionOf(back), TaskSection.done);
+    });
+
+    test('archiveCompleted archives every finished task and returns them', () async {
+      final controller = make();
+      await controller.load();
+      await controller.toggle(controller.allTasks.firstWhere((t) => t.id == 't2'));
+
+      final archived = await controller.archiveCompleted();
+      expect(archived.map((t) => t.id).toSet(), {'t2', 't6'});
+      expect(controller.archivedCount, 2);
+      expect(await controller.archiveCompleted(), isEmpty);
+    });
+
+    test('ticking an archived task again returns it to the open list', () async {
+      final controller = make();
+      await controller.load();
+      await controller.archive(controller.allTasks.firstWhere((t) => t.id == 't6'));
+      await controller.toggle(controller.allTasks.firstWhere((t) => t.id == 't6'));
+
+      final task = controller.allTasks.firstWhere((t) => t.id == 't6');
+      expect(task.done, isFalse);
+      expect(task.archived, isFalse);
+    });
+
+    test('editing an archived task keeps it archived', () async {
+      final controller = make();
+      await controller.load();
+      await controller.archive(controller.allTasks.firstWhere((t) => t.id == 't6'));
+      final archived = controller.allTasks.firstWhere((t) => t.id == 't6');
+      await controller.update(archived.copyWith(title: 'Renamed'));
+      expect(controller.allTasks.firstWhere((t) => t.id == 't6').archived, isTrue);
+    });
+  });
 }

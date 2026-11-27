@@ -14,7 +14,9 @@ import 'widgets/task_tile.dart';
 
 /// The main screen: greeting, a short summary, filters and the grouped list.
 /// Swipe a task toward the end of the screen to delete it (with undo); tap the
-/// circle to complete it.
+/// circle to complete it. A finished task can also be swiped toward the start
+/// of the screen to archive it, and an archived one the same way to bring it
+/// back.
 class TasksScreen extends StatelessWidget {
   const TasksScreen({super.key});
 
@@ -24,17 +26,18 @@ class TasksScreen extends StatelessWidget {
       TaskSection.today => l10n.tr('section_today'),
       TaskSection.upcoming => l10n.tr('section_upcoming'),
       TaskSection.done => l10n.tr('section_done'),
+      TaskSection.archived => l10n.tr('section_archived'),
     };
   }
 
-  void _showUndo(BuildContext context, String messageKey, VoidCallback onUndo) {
+  void _showUndo(BuildContext context, String message, VoidCallback onUndo) {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(l10n.tr(messageKey)),
+          content: Text(message),
           action: SnackBarAction(label: l10n.tr('undo'), onPressed: onUndo),
         ),
       );
@@ -65,6 +68,24 @@ class TasksScreen extends StatelessWidget {
                       ),
                 ),
               ),
+              if (section == TaskSection.done)
+                TextButton(
+                  key: const Key('archive_completed'),
+                  onPressed: () async {
+                    final archived = await tasks.archiveCompleted();
+                    if (archived.isEmpty || !context.mounted) return;
+                    _showUndo(
+                      context,
+                      l10n.plural('tasks_archived', archived.length),
+                      () {
+                        for (final t in archived) {
+                          tasks.unarchive(t);
+                        }
+                      },
+                    );
+                  },
+                  child: Text(l10n.tr('archive_completed')),
+                ),
               Text(
                 l10n.number(items.length),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -89,12 +110,22 @@ class TasksScreen extends StatelessWidget {
                 final wasDone = task.done;
                 tasks.toggle(task);
                 if (!wasDone) {
-                  _showUndo(context, 'task_completed', () => tasks.toggle(task.copyWith(done: true)));
+                  _showUndo(context, l10n.tr('task_completed'),
+                      () => tasks.toggle(task.copyWith(done: true)));
                 }
               },
               onDeleted: () {
                 tasks.delete(task);
-                _showUndo(context, 'task_deleted', () => tasks.restore(task));
+                _showUndo(context, l10n.tr('task_deleted'), () => tasks.restore(task));
+              },
+              onArchiveToggled: () {
+                if (task.archived) {
+                  tasks.unarchive(task);
+                  _showUndo(context, l10n.tr('task_unarchived'), () => tasks.archive(task));
+                } else {
+                  tasks.archive(task);
+                  _showUndo(context, l10n.tr('task_archived'), () => tasks.unarchive(task));
+                }
               },
             ),
           ),
@@ -126,9 +157,11 @@ class TasksScreen extends StatelessWidget {
               child: EmptyState(
                 icon: Icons.task_alt_rounded,
                 title: l10n.tr('empty_title'),
-                message: tasks.allTasks.isEmpty
-                    ? l10n.tr('empty_message')
-                    : l10n.tr('empty_filter_message'),
+                message: tasks.filter == TaskFilter.archived
+                    ? l10n.tr('archive_empty_message')
+                    : tasks.allTasks.isEmpty
+                        ? l10n.tr('empty_message')
+                        : l10n.tr('empty_filter_message'),
               ),
             )
           else
@@ -147,6 +180,7 @@ class _DismissibleTask extends StatelessWidget {
     required this.section,
     required this.onToggle,
     required this.onDeleted,
+    required this.onArchiveToggled,
     required this.onTap,
   });
 
@@ -155,26 +189,65 @@ class _DismissibleTask extends StatelessWidget {
   final TaskSection section;
   final VoidCallback onToggle;
   final VoidCallback onDeleted;
+  final VoidCallback onArchiveToggled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    // Finished and archived tasks have a second swipe: archive or restore.
+    final canArchiveOrRestore = task.done;
+
+    Widget swipeBackground({
+      required Color color,
+      required IconData icon,
+      required AlignmentGeometry alignment,
+      required EdgeInsetsGeometry padding,
+    }) {
+      return Container(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        alignment: alignment,
+        padding: padding,
+        child: Icon(icon, color: color),
+      );
+    }
+
+    final deleteBackground = swipeBackground(
+      color: palette.danger,
+      icon: Icons.delete_outline_rounded,
+      alignment: AlignmentDirectional.centerEnd,
+      padding: const EdgeInsetsDirectional.only(end: 24),
+    );
+
     return Dismissible(
       key: ValueKey(task.id),
       // "End to start" follows the reading direction: it swipes toward the
-      // left in English and toward the right in Arabic.
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDeleted(),
-      background: Container(
-        decoration: BoxDecoration(
-          color: palette.danger.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsetsDirectional.only(end: 24),
-        child: Icon(Icons.delete_outline_rounded, color: palette.danger),
-      ),
+      // left in English and toward the right in Arabic. "Start to end" is the
+      // opposite way and only exists for finished tasks.
+      direction: canArchiveOrRestore
+          ? DismissDirection.horizontal
+          : DismissDirection.endToStart,
+      onDismissed: (direction) {
+        if (direction == DismissDirection.startToEnd) {
+          onArchiveToggled();
+        } else {
+          onDeleted();
+        }
+      },
+      background: canArchiveOrRestore
+          ? swipeBackground(
+              color: palette.primary,
+              icon: task.archived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+              alignment: AlignmentDirectional.centerStart,
+              padding: const EdgeInsetsDirectional.only(start: 24),
+            )
+          : deleteBackground,
+      secondaryBackground: canArchiveOrRestore ? deleteBackground : null,
       child: TaskTile(
         task: task,
         subject: subject,

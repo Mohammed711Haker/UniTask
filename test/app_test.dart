@@ -199,4 +199,40 @@ void main() {
     expect(app.tasks.subjects, hasLength(3));
     expect(app.tasks.allTasks, hasLength(4)); // the 2 tasks of s1 are gone
   });
+
+  testWidgets('archive: a finished task moves to the Archive filter',
+      (tester) async {
+    final app = await _start(tester);
+    expect(find.text('Weekly reflection'), findsOneWidget);
+
+    await app.tasks.archiveCompleted();
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly reflection'), findsNothing);
+
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly reflection'), findsOneWidget);
+    expect(find.text('Archived'), findsOneWidget);
+  });
+
+  testWidgets('settings: reminders can be switched off and the lead time chosen',
+      (tester) async {
+    final app = await _start(tester);
+    // A tall screen, so the whole settings list is visible without scrolling.
+    tester.view.physicalSize = const Size(412, 1700);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 hour before'), findsOneWidget);
+
+    await tester.tap(find.text('1 day before'));
+    await tester.pumpAndSettle();
+    expect(app.settings.reminderLeadMinutes, 1440);
+
+    await tester.tap(find.byKey(const Key('reminders_switch')));
+    await tester.pumpAndSettle();
+    expect(app.settings.remindersEnabled, isFalse);
+    expect(find.text('1 hour before'), findsNothing);
+  });
 }

@@ -1,7 +1,7 @@
 name: unitask
 description: UniTask - a calm university task manager for students.
 publish_to: 'none'
-version: 2.1.0+2
+version: 2.2.0+3
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -16,6 +16,11 @@ dependencies:
   shared_preferences: ^2.3.2
   sqflite: ^2.3.3
   path: ^1.9.0
+  # Deadline reminders. These exact versions were already used and tested in
+  # UniTask 1.3, so they are kept.
+  flutter_local_notifications: 18.0.1
+  timezone: 0.10.1
+  flutter_timezone: 4.1.1
 
 dev_dependencies:
   flutter_test:

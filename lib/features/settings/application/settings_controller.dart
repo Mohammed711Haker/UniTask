@@ -3,6 +3,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../reminders/domain/reminder_planner.dart';
 import '../data/settings_repository.dart';
 import '../domain/app_settings.dart';
 
@@ -23,6 +24,12 @@ class SettingsController extends ChangeNotifier {
   }
 
   ThemeMode get themeMode => _settings.themeMode;
+  bool get remindersEnabled => _settings.remindersEnabled;
+  int get reminderLeadMinutes => _settings.reminderLeadMinutes;
+
+  /// Set by `main()`: asks Android for the notification permission. It is
+  /// called when the student switches reminders on.
+  Future<void> Function()? onRemindersEnabled;
 
   /// The language the app really shows (never null). Also used by code that
   /// runs before `MaterialApp` has resolved the locale.
@@ -51,6 +58,21 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setThemeMode(ThemeMode mode) async {
     _settings = _settings.copyWith(themeMode: mode);
+    notifyListeners();
+    await _repository.save(_settings);
+  }
+
+  Future<void> setRemindersEnabled(bool enabled) async {
+    _settings = _settings.copyWith(remindersEnabled: enabled);
+    notifyListeners();
+    await _repository.save(_settings);
+    if (enabled) await onRemindersEnabled?.call();
+  }
+
+  /// Only the lead times offered in the settings are accepted.
+  Future<void> setReminderLead(int minutes) async {
+    if (!ReminderPlanner.leadOptionsMinutes.contains(minutes)) return;
+    _settings = _settings.copyWith(reminderLeadMinutes: minutes);
     notifyListeners();
     await _repository.save(_settings);
   }

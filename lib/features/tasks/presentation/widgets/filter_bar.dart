@@ -4,7 +4,7 @@ import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../application/tasks_controller.dart';
 
-/// All / Today / Upcoming / Done. Scrolls sideways if the labels are long
+/// All / Today / Upcoming / Done / Archive. Scrolls sideways if the labels are long
 /// (Indonesian and Arabic can be wider than English).
 class FilterBar extends StatelessWidget {
   const FilterBar({super.key, required this.selected, required this.onSelected});
@@ -18,6 +18,7 @@ class FilterBar extends StatelessWidget {
       TaskFilter.today => l10n.tr('filter_today'),
       TaskFilter.upcoming => l10n.tr('filter_upcoming'),
       TaskFilter.done => l10n.tr('filter_done'),
+      TaskFilter.archived => l10n.tr('filter_archived'),
     };
   }
 

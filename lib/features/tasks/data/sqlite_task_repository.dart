@@ -8,7 +8,8 @@ import 'task_repository.dart';
 ///
 /// Tables:
 ///   subjects(id, name, color_index)
-///   tasks(id, title, subject_id -> subjects.id, due_at, priority, done)
+///   tasks(id, title, subject_id -> subjects.id, due_at, priority, done,
+///         archived)
 /// Deleting a subject removes its tasks (ON DELETE CASCADE).
 class SqliteTaskRepository implements TaskRepository {
   SqliteTaskRepository._(this._db);
@@ -19,7 +20,7 @@ class SqliteTaskRepository implements TaskRepository {
     final folder = await getDatabasesPath();
     final db = await openDatabase(
       p.join(folder, 'unitask_v2.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         // SQLite ignores foreign keys unless this is switched on.
         await db.execute('PRAGMA foreign_keys = ON');
@@ -40,10 +41,19 @@ class SqliteTaskRepository implements TaskRepository {
               REFERENCES subjects(id) ON DELETE CASCADE,
             due_at INTEGER NOT NULL,
             priority INTEGER NOT NULL,
-            done INTEGER NOT NULL
+            done INTEGER NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute('CREATE INDEX idx_tasks_subject ON tasks(subject_id)');
+      },
+      // Version 2 added the archive. Existing tasks simply start unarchived.
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+          );
+        }
       },
     );
     return SqliteTaskRepository._(db);
@@ -75,6 +85,7 @@ class SqliteTaskRepository implements TaskRepository {
           priority: TaskPriority.values[
               (row['priority'] as int).clamp(0, TaskPriority.values.length - 1)],
           done: (row['done'] as int) == 1,
+          archived: (row['archived'] as int) == 1,
         ),
     ];
   }
@@ -99,6 +110,7 @@ class SqliteTaskRepository implements TaskRepository {
         'due_at': task.dueAt.millisecondsSinceEpoch,
         'priority': task.priority.index,
         'done': task.done ? 1 : 0,
+        'archived': task.archived ? 1 : 0,
       });
 
   @override

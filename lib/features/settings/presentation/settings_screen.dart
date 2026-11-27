@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/app_scope.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_palette.dart';
+import '../../reminders/domain/reminder_planner.dart';
 import '../application/settings_controller.dart';
 
 /// Language and appearance. Both options apply instantly.
@@ -64,6 +65,74 @@ class SettingsScreen extends StatelessWidget {
             onSelectionChanged: (selection) =>
                 settings.setThemeMode(selection.first),
           ),
+          const SizedBox(height: 28),
+          _SectionTitle(
+            title: l10n.tr('settings_reminders'),
+            hint: l10n.tr('settings_reminders_hint'),
+          ),
+          const SizedBox(height: 12),
+          _RemindersCard(settings: settings),
+        ],
+      ),
+    );
+  }
+}
+
+/// The reminder switch and, while it is on, how long before the deadline the
+/// notification should appear.
+class _RemindersCard extends StatelessWidget {
+  const _RemindersCard({required this.settings});
+
+  final SettingsController settings;
+
+  String _leadLabel(AppLocalizations l10n, int minutes) => l10n.tr('lead_$minutes');
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final enabled = settings.remindersEnabled;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: palette.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          SwitchListTile(
+            key: const Key('reminders_switch'),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+            title: Text(l10n.tr('reminders_switch')),
+            value: enabled,
+            onChanged: settings.setRemindersEnabled,
+          ),
+          if (enabled) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 18, 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.tr('reminder_lead'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+            ),
+            for (final minutes in ReminderPlanner.leadOptionsMinutes)
+              // Same one-row-with-a-check design as the language list.
+              _LanguageRow(
+                label: _leadLabel(l10n, minutes),
+                selected: settings.reminderLeadMinutes == minutes,
+                onTap: () => settings.setReminderLead(minutes),
+              ),
+          ],
         ],
       ),
     );

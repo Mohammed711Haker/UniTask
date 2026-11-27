@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app/app.dart';
+import 'features/reminders/application/reminder_coordinator.dart';
+import 'features/reminders/data/notification_service.dart';
 import 'features/settings/application/settings_controller.dart';
 import 'features/settings/data/settings_repository.dart';
 import 'features/tasks/application/tasks_controller.dart';
@@ -29,7 +33,17 @@ Future<void> main() async {
     debugPrint('Could not load tasks: $error');
   }
 
+  // Reminders follow the tasks and the settings. They start after the first
+  // frame is on its way, so a slow notification plugin never delays the app.
+  final reminders = ReminderCoordinator(
+    service: NotificationService(),
+    tasks: tasks,
+    settings: settings,
+  );
+  settings.onRemindersEnabled = reminders.requestPermission;
+
   runApp(UniTaskApp(settings: settings, tasks: tasks));
+  unawaited(reminders.start());
 }
 
 /// Opens the SQLite database. If it cannot be opened the app still starts

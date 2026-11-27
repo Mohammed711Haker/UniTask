@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 import '../data/task_repository.dart';
 import '../domain/task.dart';
 
-enum TaskFilter { all, today, upcoming, done }
+enum TaskFilter { all, today, upcoming, done, archived }
 
 /// Which group a task belongs to on the list.
-enum TaskSection { overdue, today, upcoming, done }
+enum TaskSection { overdue, today, upcoming, done, archived }
 
 class TasksController extends ChangeNotifier {
   TasksController(this._repository, {DateTime Function()? clock})
@@ -59,20 +59,27 @@ class TasksController extends ChangeNotifier {
   }
 
   TaskSection sectionOf(Task task) {
+    if (task.archived) return TaskSection.archived;
     if (task.done) return TaskSection.done;
     if (task.dueAt.isBefore(_startOfToday)) return TaskSection.overdue;
     if (task.dueAt.isBefore(_startOfTomorrow)) return TaskSection.today;
     return TaskSection.upcoming;
   }
 
-  /// Tasks still to do (not done).
-  int get remainingCount => _tasks.where((t) => !t.done).length;
+  /// Every task that is not in the archive. The summary numbers below only
+  /// count these, so archiving a finished task cleans up the progress card.
+  List<Task> get _active => _tasks.where((t) => !t.archived).toList();
 
-  int get totalCount => _tasks.length;
-  int get doneCount => _tasks.where((t) => t.done).length;
+  /// Tasks still to do (not done).
+  int get remainingCount => _active.where((t) => !t.done).length;
+
+  int get totalCount => _active.length;
+  int get doneCount => _active.where((t) => t.done).length;
+
+  int get archivedCount => _tasks.where((t) => t.archived).length;
 
   /// Share of finished tasks, from 0 to 1 (0 when there are no tasks).
-  double get progress => _tasks.isEmpty ? 0 : doneCount / _tasks.length;
+  double get progress => totalCount == 0 ? 0 : doneCount / totalCount;
 
   /// Open tasks that are due today or already late.
   int get dueTodayCount => _tasks.where((t) {
@@ -88,10 +95,16 @@ class TasksController extends ChangeNotifier {
   Map<TaskSection, List<Task>> get sections {
     final visible = <TaskSection>{
       ...switch (_filter) {
-        TaskFilter.all => TaskSection.values,
+        TaskFilter.all => [
+            TaskSection.overdue,
+            TaskSection.today,
+            TaskSection.upcoming,
+            TaskSection.done,
+          ],
         TaskFilter.today => [TaskSection.overdue, TaskSection.today],
         TaskFilter.upcoming => [TaskSection.upcoming],
         TaskFilter.done => [TaskSection.done],
+        TaskFilter.archived => [TaskSection.archived],
       },
     };
     final result = <TaskSection, List<Task>>{};
@@ -100,7 +113,7 @@ class TasksController extends ChangeNotifier {
       final items = _tasks.where((t) => sectionOf(t) == section).toList()
         ..sort((a, b) {
           // Done: most recent first. Others: soonest deadline first.
-          return section == TaskSection.done
+          return (section == TaskSection.done || section == TaskSection.archived)
               ? b.dueAt.compareTo(a.dueAt)
               : a.dueAt.compareTo(b.dueAt);
         });
@@ -142,11 +155,38 @@ class TasksController extends ChangeNotifier {
     await _repository.save(task);
   }
 
+  /// Marks a task done or not done. Either way it leaves the archive: an
+  /// archived task that is ticked again goes back to the main list.
   Future<void> toggle(Task task) async {
-    final updated = task.copyWith(done: !task.done);
+    final updated = task.copyWith(done: !task.done, archived: false);
     _tasks = [for (final t in _tasks) t.id == task.id ? updated : t];
     notifyListeners();
     await _repository.save(updated);
+  }
+
+  /// Moves a finished task into the archive. Open tasks cannot be archived.
+  Future<void> archive(Task task) async {
+    if (!task.done) return;
+    await update(task.copyWith(archived: true));
+  }
+
+  /// Brings an archived task back to the Done list.
+  Future<void> unarchive(Task task) => update(task.copyWith(archived: false));
+
+  /// Archives every finished task and returns them (so the caller can offer
+  /// an "Undo"). Returns an empty list when there was nothing to archive.
+  Future<List<Task>> archiveCompleted() async {
+    final finished = _tasks.where((t) => t.done && !t.archived).toList();
+    if (finished.isEmpty) return const [];
+    final ids = {for (final t in finished) t.id};
+    _tasks = [
+      for (final t in _tasks) ids.contains(t.id) ? t.copyWith(archived: true) : t,
+    ];
+    notifyListeners();
+    for (final t in finished) {
+      await _repository.save(t.copyWith(archived: true));
+    }
+    return finished;
   }
 
   Future<void> delete(Task task) async {
